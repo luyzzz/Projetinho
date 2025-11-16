@@ -1,0 +1,161 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Ver biblioteca Steam</title>
+  <style>
+    body{font-family: Arial, sans-serif; padding:20px}
+    .game{margin:8px 0;padding:8px;border:1px solid #ddd;border-radius:6px}
+    img{vertical-align:middle}
+  </style>
+</head>
+<body>
+  <h1>Ver biblioteca Steam</h1>
+  <a href="/auth/steam"><button>Login com Steam</button></a>
+
+  <div id="status"></div>
+  <div id="library"></div>
+
+  <section>
+    <h2>Extras da Steam</h2>
+    <div class="panel">
+      <h3>1. Notícias de um jogo</h3>
+      <label>AppID: <input id="news-appid" value="440" /></label>
+      <label>count: <input id="news-count" type="number" value="3" min="1" /></label>
+      <button id="news-fetch">Buscar notícias</button>
+      <pre id="news-output"></pre>
+    </div>
+
+    <div class="panel">
+      <h3>2. Detalhes do jogo (appdetails)</h3>
+      <label>AppID: <input id="app-appid" value="570" /></label>
+      <button id="app-fetch">Buscar detalhes</button>
+      <pre id="app-output"></pre>
+    </div>
+
+    <div class="panel">
+      <h3>3. Conquistas do usuário</h3>
+      <label>AppID: <input id="achievements-appid" value="440" /></label>
+      <label>SteamID (opcional se logado): <input id="achievements-steamid" placeholder="7656119..." /></label>
+      <button id="achievements-fetch">Buscar conquistas</button>
+      <pre id="achievements-output"></pre>
+    </div>
+
+    <div class="panel">
+      <h3>4. Estatísticas do usuário</h3>
+      <label>AppID: <input id="stats-appid" value="570" /></label>
+      <label>SteamID: <input id="stats-steamid" placeholder="7656119..." /></label>
+      <button id="stats-fetch">Buscar estatísticas</button>
+      <pre id="stats-output"></pre>
+    </div>
+
+    <div class="panel">
+      <h3>5. Ver se possui jogo</h3>
+      <label>AppID: <input id="owns-appid" value="570" /></label>
+      <label>SteamID: <input id="owns-steamid" placeholder="7656119..." /></label>
+      <button id="owns-fetch">Verificar</button>
+      <pre id="owns-output"></pre>
+    </div>
+
+    <div class="panel">
+      <h3>6. Inventário da Steam</h3>
+      <label>AppID: <input id="inventory-appid" value="730" /></label>
+      <label>ContextID: <input id="inventory-contextid" value="2" /></label>
+      <label>SteamID: <input id="inventory-steamid" placeholder="7656119..." /></label>
+      <button id="inventory-fetch">Buscar inventário</button>
+      <pre id="inventory-output"></pre>
+    </div>
+  </section>
+
+<script>
+async function fetchLibrary() {
+  document.getElementById('status').innerText = 'Carregando...';
+  const res = await fetch('/api/library');
+  if (res.status === 401) {
+    document.getElementById('status').innerText = 'Você precisa se autenticar com a Steam.';
+    return;
+  }
+  const data = await res.json();
+  if (data.error) {
+    document.getElementById('status').innerText = 'Erro: ' + data.error;
+    return;
+  }
+  document.getElementById('status').innerText = `SteamID: ${data.steamid}. Jogos: ${data.games.length}`;
+  const cont = document.getElementById('library');
+  cont.innerHTML = '';
+  data.games.forEach(g=>{
+    const div = document.createElement('div');
+    div.className='game';
+    div.innerHTML = `<img src="https://media.steampowered.com/steamcommunity/public/images/apps/${g.appid}/${g.img_icon_url}.jpg" alt="" width="32" /> 
+      <strong>${g.name}</strong> — ${Math.round((g.playtime_forever||0)/60)} h`;
+    cont.appendChild(div);
+  });
+}
+
+async function fetchJson(endpoint, outputId) {
+  const pre = document.getElementById(outputId);
+  pre.innerText = 'Carregando...';
+  try {
+    const res = await fetch(endpoint);
+    if (!res.ok) throw new Error(await res.text());
+    const json = await res.json();
+    pre.innerText = JSON.stringify(json, null, 2);
+  } catch (err) {
+    pre.innerText = `Erro: ${err.message}`;
+  }
+}
+
+function queryValue(id) {
+  return document.getElementById(id).value.trim();
+}
+
+document.getElementById('news-fetch').addEventListener('click', () => {
+  const appid = queryValue('news-appid');
+  const count = queryValue('news-count');
+  if (!appid) return alert('Digite um appid.');
+  fetchJson(`/api/news/${encodeURIComponent(appid)}?count=${encodeURIComponent(count)}`, 'news-output');
+});
+
+document.getElementById('app-fetch').addEventListener('click', () => {
+  const appid = queryValue('app-appid');
+  if (!appid) return alert('Digite um appid.');
+  fetchJson(`/api/app/${encodeURIComponent(appid)}`, 'app-output');
+});
+
+document.getElementById('achievements-fetch').addEventListener('click', () => {
+  const appid = queryValue('achievements-appid');
+  const steamid = queryValue('achievements-steamid');
+  if (!appid) return alert('Digite um appid.');
+  const q = steamid ? `&steamid=${encodeURIComponent(steamid)}` : '';
+  fetchJson(`/api/player/achievements?appid=${encodeURIComponent(appid)}${q}`, 'achievements-output');
+});
+
+document.getElementById('stats-fetch').addEventListener('click', () => {
+  const appid = queryValue('stats-appid');
+  const steamid = queryValue('stats-steamid');
+  if (!appid) return alert('Digite um appid.');
+  const q = steamid ? `&steamid=${encodeURIComponent(steamid)}` : '';
+  fetchJson(`/api/player/stats?appid=${encodeURIComponent(appid)}${q}`, 'stats-output');
+});
+
+document.getElementById('owns-fetch').addEventListener('click', () => {
+  const appid = queryValue('owns-appid');
+  const steamid = queryValue('owns-steamid');
+  if (!appid) return alert('Digite um appid.');
+  const q = steamid ? `&steamid=${encodeURIComponent(steamid)}` : '';
+  fetchJson(`/api/player/owns?appid=${encodeURIComponent(appid)}${q}`, 'owns-output');
+});
+
+document.getElementById('inventory-fetch').addEventListener('click', () => {
+  const appid = queryValue('inventory-appid');
+  const contextid = queryValue('inventory-contextid');
+  const steamid = queryValue('inventory-steamid');
+  if (!appid || !contextid) return alert('Digite appid e contextid.');
+  const q = steamid ? `&steamid=${encodeURIComponent(steamid)}` : '';
+  fetchJson(`/api/player/inventory?appid=${encodeURIComponent(appid)}&contextid=${encodeURIComponent(contextid)}${q}`, 'inventory-output');
+});
+
+fetchLibrary();
+</script>
+</body>
+</html>
